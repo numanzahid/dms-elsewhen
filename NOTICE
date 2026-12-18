@@ -1,0 +1,21 @@
+Several files are copied from the Elsewhen plugin of the Omarchy shell
+(https://github.com/omacom/omarchy, branch quattro,
+shell/plugins/panels/elsewhen). Elsewhen is by Jason Fried and is MIT
+licensed; the repository license is in LICENSE-omarchy.
+
+  Model.js            copied as is
+  ElsewhenSun.js      Sun.js, renamed; its .import points at ElsewhenSolar.js
+  ElsewhenSolar.js    GlobeModel.js, renamed
+  ui/Greetings.js     copied, plus greetingIn and keyForLocale added at the end
+                      of the file's functions
+  ui/EwPeople.js      the profilesCommand part of Model.js, with the cache
+                      folder changed to dms-elsewhen
+  world.json          copied as is (coastlines)
+  cities.json         copied as is (cities for the globe)
+
+The QML (ElsewhenWidget.qml, ElsewhenSettings.qml and ui/*.qml) is a new
+implementation for DankMaterialShell. It follows the behaviour of Elsewhen but
+shares no UI code with it.
+
+Not ported: changing the system timezone from the panel, the shell IPC
+commands, and translations.

@@ -1,0 +1,15 @@
+{
+    "id": "elsewhen",
+    "name": "Elsewhen",
+    "description": "World clock for DankBar: several cities at once, with daylight strips, weather, a spinnable globe and a who-is-there list",
+    "version": "1.0.0",
+    "author": "Numan Zahid",
+    "icon": "public",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./ElsewhenWidget.qml",
+    "settings": "./ElsewhenSettings.qml",
+    "requires_dms": ">=2.0.0",
+    "requires": ["timedatectl"],
+    "permissions": ["settings_read", "settings_write", "process"]
+}
