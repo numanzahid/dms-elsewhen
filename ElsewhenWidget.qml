@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
+import qs.Services
 import "Model.js" as Model
 import "ElsewhenSolar.js" as Solar
 import "ui"
@@ -20,20 +21,38 @@ PluginComponent {
 
     // ---- settings
 
+    // Popout settings.
     readonly property bool hour24: Model.resolveHour24(pluginData.timeFormat || "auto", SettingsData.use24HourClock)
     readonly property bool showWeather: pluginData.showWeather !== false
     readonly property string units: Model.resolveUnits(
         pluginData.units === "auto" ? "" : pluginData.units, SettingsData.useFahrenheit ? "F" : "C")
     readonly property string offsetMode: pluginData.offsetMode === "utc" ? "utc" : "home"
+
+    // barStyle was one setting for both the bar and the popout (version 1.1).
+    readonly property bool legacyCities: pluginData.barStyle === "cities"
+
+    // The popout follows Omarchy's layout, or the original card layout.
+    readonly property bool omarchy: pluginData.popupLayout !== undefined
+        ? pluginData.popupLayout !== "original" : !legacyCities
+
+    // Bar settings: an optional clock, an optional weather icon next to the globe,
+    // and the first few cities, each with its own time format.
+    readonly property bool showClock: pluginData.showClock !== undefined
+        ? pluginData.showClock !== false : !legacyCities
+    readonly property bool barShowWeather: pluginData.barShowWeather !== false
+    readonly property bool iconsLeft: pluginData.iconSide === "left"
+    readonly property bool barHour24: {
+        var f = pluginData.barTimeFormat
+        return (f === undefined || f === "same") ? hour24 : Model.resolveHour24(f, SettingsData.use24HourClock)
+    }
     readonly property int pillCities: {
-        var n = parseInt(String(pluginData.pillCities !== undefined ? pluginData.pillCities : "2"))
-        return isNaN(n) ? 2 : Math.max(0, Math.min(3, n))
+        var raw = pluginData.pillCities !== undefined ? pluginData.pillCities : (legacyCities ? 2 : 0)
+        var n = parseInt(String(raw))
+        return isNaN(n) ? 0 : Math.max(0, Math.min(6, n))
     }
 
-    // Omarchy style (default): the bar shows the day and time with a globe and the
-    // weather icon, and the popout follows Omarchy's layout.
-    readonly property bool omarchy: (pluginData.barStyle || "omarchy") !== "cities"
-    readonly property bool iconsLeft: pluginData.iconSide === "left"
+    // Weather is fetched when either the popout or the bar icon uses it.
+    readonly property bool weatherWanted: showWeather || barShowWeather
 
     // Greeting language on hover: the city's own, your system's, or English.
     readonly property string greetingLang: {
@@ -42,6 +61,9 @@ PluginComponent {
         if (m === "system") return Greet.keyForLocale(Qt.locale().name)
         return ""
     }
+
+    readonly property bool greetingEnabled: pluginData.showGreeting !== false
+    readonly property bool greetingNamesLanguage: pluginData.greetingShowLanguage !== false
 
     function setSetting(key, value) {
         if (pluginService) pluginService.savePluginData(pluginId, key, value)
@@ -170,7 +192,7 @@ PluginComponent {
             b.place = coords[k] || (z.lat !== undefined ? { lat: z.lat, lon: z.lon } : null)
             b.temp = ""
             b.kind = ""
-            var w = weather[k]
+            var w = showWeather ? weather[k] : null
             if (w) {
                 b.temp = Model.formatTemp(w.c, units, null)
                 b.kind = Model.weatherKind(w.w)
@@ -191,16 +213,18 @@ PluginComponent {
 
     readonly property string pillClock: {
         var parts = Model.zoneParts(nowMs, localOffset)
-        var t = Model.formatTime(parts, hour24, null)
-        if (!hour24) t += " " + Model.meridiem(parts, null)
+        var t = Model.formatTime(parts, barHour24, null)
+        if (!barHour24) t += " " + Model.meridiem(parts, null)
         return Qt.formatDateTime(new Date(nowMs), "dddd") + " " + t
     }
 
+    // The weather of the home city, for the bar icon.
     readonly property string homeWeatherIcon: {
-        var row = clockRows.length > 0 && clockRows[0].isLocal ? clockRows[0] : null
-        if (!showWeather || !row || !row.kind) return ""
+        if (!barShowWeather || localZone === "") return ""
+        var w = weather[Model.rowKeys(allZones)[0]]
+        if (!w) return ""
         return ({ sunny: "wb_sunny", partly: "partly_cloudy_day", cloudy: "cloud",
-                  rain: "rainy", snow: "ac_unit" })[row.kind] || "cloud"
+                  rain: "rainy", snow: "ac_unit" })[Model.weatherKind(w.w)] || "cloud"
     }
 
     // The bar always shows the live time, even while the popout is scrubbed.
@@ -210,8 +234,8 @@ PluginComponent {
             var info = probe[zones[i].id]
             if (!info) continue
             var parts = Model.zoneParts(nowMs, info.offsetMinutes)
-            out.push(abbr(zones[i].label) + " " + Model.formatTime(parts, hour24, null)
-                     + (hour24 ? "" : Model.meridiem(parts, null).charAt(0).toLowerCase()))
+            out.push(abbr(zones[i].label) + " " + Model.formatTime(parts, barHour24, null)
+                     + (barHour24 ? "" : Model.meridiem(parts, null).charAt(0).toLowerCase()))
         }
         return out.join("  ")
     }
@@ -376,12 +400,12 @@ PluginComponent {
 
     Timer {
         interval: Model.WEATHER_TTL_MS
-        running: root.showWeather
+        running: root.weatherWanted
         repeat: true
         onTriggered: root.refreshWeather()
     }
 
-    onShowWeatherChanged: if (showWeather) refreshWeather()
+    onWeatherWantedChanged: if (weatherWanted) refreshWeather()
 
     // A request that arrives while one is running is retried shortly, not dropped.
     Timer {
@@ -391,7 +415,7 @@ PluginComponent {
     }
 
     function refreshWeather() {
-        if (!showWeather || localZone === "") return
+        if (!weatherWanted || localZone === "") return
         if (geoProc.running || forecastProc.running) {
             weatherRetry.restart()
             return
@@ -684,15 +708,29 @@ PluginComponent {
     horizontalBarPill: Component {
         Row {
             spacing: Theme.spacingS
-            layoutDirection: root.omarchy && root.iconsLeft ? Qt.RightToLeft : Qt.LeftToRight
+            layoutDirection: root.iconsLeft ? Qt.RightToLeft : Qt.LeftToRight
 
-            // Omarchy style: the clock itself.
-            StyledText {
-                visible: root.omarchy
+            // The clock and the cities you chose.
+            Row {
+                visible: root.showClock || root.pillText !== ""
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.pillClock
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceText
+                spacing: Theme.spacingS
+
+                StyledText {
+                    visible: root.showClock
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.pillClock
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceText
+                }
+
+                StyledText {
+                    visible: text !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.pillText
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceText
+                }
             }
 
             Row {
@@ -707,21 +745,12 @@ PluginComponent {
                 }
 
                 DIcon {
-                    visible: root.omarchy && root.homeWeatherIcon !== ""
+                    visible: root.homeWeatherIcon !== ""
                     anchors.verticalCenter: parent.verticalCenter
                     name: root.homeWeatherIcon
                     size: Theme.iconSizeSmall
                     color: Theme.surfaceText
                 }
-            }
-
-            // Cities style: the times of your first cities.
-            StyledText {
-                visible: !root.omarchy && text !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.pillText
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceText
             }
         }
     }
@@ -1128,6 +1157,8 @@ PluginComponent {
                                 nowMs: root.effectiveMs
                                 moonPhase: root.moonPhase
                                 greetingLang: root.greetingLang
+                                greetingEnabled: root.greetingEnabled
+                                greetingNamesLanguage: root.greetingNamesLanguage
                                 omarchy: root.omarchy
                                 profiles: root.profiles
                                 profileStamp: root.profileStamp
@@ -1172,49 +1203,84 @@ PluginComponent {
 
                 // ---- search
 
-                Rectangle {
-                    visible: !content.fieldShown
+                // The settings gear, then the add button (or the search field).
+                Row {
+                    id: addRow
                     width: parent.width
-                    height: 40
-                    radius: Theme.cornerRadius / 2
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Theme.withAlpha(Theme.onSurfaceVariant, 0.6)
+                    spacing: Theme.spacingS
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: Theme.spacingM
+                    readonly property real mainWidth: width - 40 - spacing
 
-                        StyledText {
-                            text: "+"
-                            font.pixelSize: Theme.fontSizeMedium
+                    Rectangle {
+                        width: 40
+                        height: 40
+                        radius: Theme.cornerRadius / 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.withAlpha(Theme.onSurfaceVariant, 0.6)
+
+                        DIcon {
+                            anchors.centerIn: parent
+                            name: "settings"
+                            size: Theme.iconSizeSmall
                             color: Theme.surfaceText
                         }
 
-                        StyledText {
-                            text: "Add a city"
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.letterSpacing: 0.5
-                            color: Theme.surfaceText
+                        StateLayer {
+                            anchors.fill: parent
+                            cornerRadius: parent.radius
+                            onClicked: {
+                                root.closePopout()
+                                PopoutService.openSettingsWithTab("plugin:elsewhen")
+                            }
                         }
                     }
 
-                    StateLayer {
-                        anchors.fill: parent
-                        cornerRadius: parent.radius
-                        onClicked: content.openAdd()
-                    }
-                }
+                    Rectangle {
+                        visible: !content.fieldShown
+                        width: addRow.mainWidth
+                        height: 40
+                        radius: Theme.cornerRadius / 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.withAlpha(Theme.onSurfaceVariant, 0.6)
 
-                DTextField {
-                    id: searchField
-                    visible: content.fieldShown
-                    width: parent.width
-                    placeholderText: root.searchMode === "home" ? "Where are you?" : "Add a city"
-                    leftIconName: root.searchMode === "home" ? "edit_location_alt" : "search"
-                    showClearButton: true
-                    onTextChanged: root.setQuery(text)
-                    Keys.onEscapePressed: content.closeAdd()
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: Theme.spacingM
+
+                            StyledText {
+                                text: "+"
+                                font.pixelSize: Theme.fontSizeMedium
+                                color: Theme.surfaceText
+                            }
+
+                            StyledText {
+                                text: "Add a city"
+                                font.pixelSize: Theme.fontSizeMedium
+                                font.letterSpacing: 0.5
+                                color: Theme.surfaceText
+                            }
+                        }
+
+                        StateLayer {
+                            anchors.fill: parent
+                            cornerRadius: parent.radius
+                            onClicked: content.openAdd()
+                        }
+                    }
+
+
+                    DTextField {
+                        id: searchField
+                        visible: content.fieldShown
+                        width: addRow.mainWidth
+                        placeholderText: root.searchMode === "home" ? "Where are you?" : "Add a city"
+                        leftIconName: root.searchMode === "home" ? "edit_location_alt" : "search"
+                        showClearButton: true
+                        onTextChanged: root.setQuery(text)
+                        Keys.onEscapePressed: content.closeAdd()
+                    }
                 }
 
                 Column {

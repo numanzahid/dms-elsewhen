@@ -45,11 +45,19 @@ Rectangle {
     readonly property var people: r.people || []
     // "" greets in the city's own language; a language key forces that one.
     property string greetingLang: ""
-    readonly property var greeting: !r.ready ? null
+    // False keeps the date on hover instead of a greeting.
+    property bool greetingEnabled: true
+    readonly property var greeting: (!r.ready || !greetingEnabled) ? null
         : (greetingLang !== "" ? Greet.greetingIn(greetingLang, r.hour) : Greet.greeting(r.id, r.hour))
 
     readonly property string weatherIcon: ({ sunny: "wb_sunny", partly: "partly_cloudy_day", cloudy: "cloud",
                                              rain: "rainy", snow: "ac_unit" })[r.kind] || "cloud"
+
+    // Name the language only when it is the city's own and not English: when you
+    // picked the language yourself, or it is English, the label tells you nothing.
+    property bool greetingNamesLanguage: true
+    readonly property bool showGreetingLanguage: greetingNamesLanguage && greeting !== null
+        && greetingLang === "" && String(greeting.key).indexOf("en") !== 0
 
     function startEdit() {
         peopleField.text = Model.peopleText(people)
@@ -375,7 +383,7 @@ Rectangle {
                 width: parent.width - (card.omarchy ? zoneText.implicitWidth + Theme.spacingM : 0)
                 text: card.greeting
                     ? card.greeting.text + (card.greeting.roman ? "  (" + card.greeting.roman + ")" : "")
-                      + "  -  " + card.greeting.language
+                      + (card.showGreetingLanguage ? "  -  " + card.greeting.language : "")
                     : ""
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.onSurfaceVariant

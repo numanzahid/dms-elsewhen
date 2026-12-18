@@ -8,15 +8,20 @@ once, with a daylight strip for each, the weather, and a globe you can spin.
 ![The city list](screenshots/list.png)
 ![The globe](screenshots/globe.png)
 
-## Bar styles
+## The bar and the popout
 
-- **Omarchy** (default): the bar shows the day and time, with a globe and the
-  weather icon of your city beside it, like Omarchy. Put it in the center
-  section next to the clock you already use, or use it instead of that clock.
-  Choose whether the icons sit on the left or right of the clock. The popout
-  follows Omarchy's layout too: a centered "World Clock" header, the date and
-  zone under each city, and an "Add a city" button.
-- **Cities**: the bar shows the times of your first one to three cities.
+The bar and the popout have separate settings (Settings > Plugins > Elsewhen,
+or the gear button in the popout).
+
+- **Bar:** the day and time (optional), the time in your first 0 to 6 cities,
+  the weather icon of your own city (optional) next to the globe, which side
+  the icons go on, and a 12/24 hour choice for the bar. Put the widget in the
+  center section next to the clock you already use, or use it instead of that
+  clock.
+- **Popout:** a Detailed layout (a centered "World Clock" header, the date and
+  zone under each city, an "Add a city" button, like Omarchy) or a Compact one,
+  its own 12/24 hour choice, weather on or off, temperature units and the
+  greeting language.
 
 ## Features
 
@@ -60,12 +65,6 @@ Settings > Bar > Widgets. Cities are added with the search field in the popout.
 Needs DMS 2.0 or newer and `timedatectl` (systemd). Works on any compositor.
 For `@githubhandle` avatars it also uses `bash`, `curl`, `jq`, `flock` and
 `find`; without them people still show as letters.
-
-## Settings
-
-Bar style, which side the icons go on, time format, number of cities in the
-bar (cities style), weather on or off, temperature units, and the greeting
-language.
 
 ## Network use
 
