@@ -8,6 +8,7 @@ licensed; the repository license is in LICENSE-omarchy.
   ElsewhenSolar.js    GlobeModel.js, renamed
   ui/Greetings.js     copied, plus greetingIn and keyForLocale added at the end
                       of the file's functions
+  ui/Arc.js           copied as is (lays the header caption along an arc)
   ui/EwPeople.js      the profilesCommand part of Model.js, with the cache
                       folder changed to dms-elsewhen
   world.json          copied as is (coastlines)

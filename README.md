@@ -3,12 +3,20 @@
 A world clock for the DankBar. Click it to see the time in several cities at
 once, with a daylight strip for each, the weather, and a globe you can spin.
 
+> An unofficial port of [Elsewhen](https://github.com/omacom/omarchy/tree/quattro/shell/plugins/panels/elsewhen) from Omarchy, by Jason Fried. See [Credits](#credits).
+
 ![The city list](screenshots/list.png)
 ![The globe](screenshots/globe.png)
 
-This is an unofficial port of **Elsewhen**, the world clock panel in the
-[Omarchy](https://github.com/omacom/omarchy) shell, by Jason Fried. It is not
-affiliated with Omarchy or 37signals. See [Credits](#credits).
+## Bar styles
+
+- **Omarchy** (default): the bar shows the day and time, with a globe and the
+  weather icon of your city beside it, like Omarchy. Put it in the center
+  section next to the clock you already use, or use it instead of that clock.
+  Choose whether the icons sit on the left or right of the clock. The popout
+  follows Omarchy's layout too: a centered "World Clock" header, the date and
+  zone under each city, and an "Add a city" button.
+- **Cities**: the bar shows the times of your first one to three cities.
 
 ## Features
 
@@ -55,8 +63,9 @@ For `@githubhandle` avatars it also uses `bash`, `curl`, `jq`, `flock` and
 
 ## Settings
 
-Time format, number of cities in the bar, weather on or off, temperature
-units, and the greeting language.
+Bar style, which side the icons go on, time format, number of cities in the
+bar (cities style), weather on or off, temperature units, and the greeting
+language.
 
 ## Network use
 

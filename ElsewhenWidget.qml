@@ -30,6 +30,11 @@ PluginComponent {
         return isNaN(n) ? 2 : Math.max(0, Math.min(3, n))
     }
 
+    // Omarchy style (default): the bar shows the day and time with a globe and the
+    // weather icon, and the popout follows Omarchy's layout.
+    readonly property bool omarchy: (pluginData.barStyle || "omarchy") !== "cities"
+    readonly property bool iconsLeft: pluginData.iconSide === "left"
+
     // Greeting language on hover: the city's own, your system's, or English.
     readonly property string greetingLang: {
         var m = pluginData.greetingLanguage
@@ -184,6 +189,20 @@ PluginComponent {
         return String(label).slice(0, 3).toUpperCase()
     }
 
+    readonly property string pillClock: {
+        var parts = Model.zoneParts(nowMs, localOffset)
+        var t = Model.formatTime(parts, hour24, null)
+        if (!hour24) t += " " + Model.meridiem(parts, null)
+        return Qt.formatDateTime(new Date(nowMs), "dddd") + " " + t
+    }
+
+    readonly property string homeWeatherIcon: {
+        var row = clockRows.length > 0 && clockRows[0].isLocal ? clockRows[0] : null
+        if (!showWeather || !row || !row.kind) return ""
+        return ({ sunny: "wb_sunny", partly: "partly_cloudy_day", cloudy: "cloud",
+                  rain: "rainy", snow: "ac_unit" })[row.kind] || "cloud"
+    }
+
     // The bar always shows the live time, even while the popout is scrubbed.
     readonly property string pillText: {
         var out = []
@@ -287,7 +306,7 @@ PluginComponent {
     // ---- clock
 
     Timer {
-        interval: root.interactionActive ? 1000 : 15000
+        interval: root.interactionActive ? 1000 : 5000
         running: true
         repeat: true
         onTriggered: root.nowMs = Date.now()
@@ -665,16 +684,40 @@ PluginComponent {
     horizontalBarPill: Component {
         Row {
             spacing: Theme.spacingS
+            layoutDirection: root.omarchy && root.iconsLeft ? Qt.RightToLeft : Qt.LeftToRight
 
-            DIcon {
+            // Omarchy style: the clock itself.
+            StyledText {
+                visible: root.omarchy
                 anchors.verticalCenter: parent.verticalCenter
-                name: "public"
-                size: Theme.iconSizeSmall
+                text: root.pillClock
+                font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceText
             }
 
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingXS
+
+                DIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "public"
+                    size: Theme.iconSizeSmall
+                    color: Theme.surfaceText
+                }
+
+                DIcon {
+                    visible: root.omarchy && root.homeWeatherIcon !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: root.homeWeatherIcon
+                    size: Theme.iconSizeSmall
+                    color: Theme.surfaceText
+                }
+            }
+
+            // Cities style: the times of your first cities.
             StyledText {
-                visible: text !== ""
+                visible: !root.omarchy && text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.pillText
                 font.pixelSize: Theme.fontSizeMedium
@@ -712,6 +755,22 @@ PluginComponent {
                 // ---- keyboard
 
                 function focusedRow() { return root.clockRows[root.focusRow] || null }
+
+                // Omarchy style keeps "+ Add a city" as a button until it is used.
+                property bool addOpen: false
+                readonly property bool fieldShown: !root.omarchy || addOpen || root.searchMode === "home"
+
+                function openAdd() {
+                    addOpen = true
+                    Qt.callLater(function() { searchField.forceActiveFocus() })
+                }
+
+                function closeAdd() {
+                    addOpen = false
+                    searchField.text = ""
+                    root.searchMode = "add"
+                    content.forceActiveFocus()
+                }
 
                 Keys.onPressed: function(event) {
                     var n = root.clockRows.length
@@ -752,14 +811,124 @@ PluginComponent {
                         if (row && !row.isLocal) listArea.editIndex = row.zoneIndex
                         event.accepted = true
                     } else if (event.key === Qt.Key_Slash) {
-                        searchField.forceActiveFocus()
+                        content.openAdd()
                         event.accepted = true
                     }
                 }
 
                 // ---- header: the mini globe opens the big one
 
+                // ---- Omarchy header: a line, then World (globe) Clock, centered.
+                // The line gives way to the setting chips while the header is hovered.
+
                 Item {
+                    id: omarchyHeader
+                    visible: root.omarchy
+                    width: parent.width
+                    height: omarchyHeaderColumn.implicitHeight + Theme.spacingXS
+
+                    HoverHandler { id: omarchyHeaderHover }
+
+                    Column {
+                        id: omarchyHeaderColumn
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: Theme.spacingXS
+
+                        Item {
+                            width: omarchyHeader.width
+                            height: 26
+
+                            readonly property bool chips: omarchyHeaderHover.hovered || root.scrubMinutes !== 0
+
+                            EwArcText {
+                                anchors.centerIn: parent
+                                width: parent.width
+                                text: root.localZone !== ""
+                                    ? "It's " + root.localTimeText + " here in " + root.homeLabel : ""
+                                pixelSize: Theme.fontSizeSmall
+                                rise: 6
+                                color: Theme.onSurfaceVariant
+                                opacity: parent.chips ? 0 : 1
+                                visible: opacity > 0
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                            }
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: Theme.spacingXS
+                                opacity: parent.chips ? 1 : 0
+                                visible: opacity > 0
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                                EwChip {
+                                    visible: root.scrubMinutes !== 0
+                                    accent: true
+                                    label: root.scrubLabel + "  reset"
+                                    onClicked: root.resetScrub()
+                                }
+
+                                EwChip {
+                                    label: root.hour24 ? "24h" : "12h"
+                                    onClicked: root.setSetting("timeFormat", root.hour24 ? "12" : "24")
+                                }
+
+                                EwChip {
+                                    visible: root.showWeather
+                                    label: root.units === "C" ? "C" : "F"
+                                    onClicked: root.setSetting("units", root.units === "C" ? "F" : "C")
+                                }
+
+                                EwChip {
+                                    label: root.offsetMode === "utc" ? "UTC" : "from me"
+                                    onClicked: root.setSetting("offsetMode", root.offsetMode === "utc" ? "home" : "utc")
+                                }
+                            }
+                        }
+
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: Theme.spacingM
+
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "World"
+                                font.pixelSize: Theme.fontSizeLarge
+                                font.letterSpacing: 1
+                                color: Theme.surfaceText
+                            }
+
+                            EwMiniGlobe {
+                                id: omarchyGlobe
+                                width: 34
+                                height: 34
+                                anchors.verticalCenter: parent.verticalCenter
+                                land: root.land
+                                ocean: Theme.cardSurface
+                                spin: miniGlobe.spin
+                                showMarker: miniGlobe.showMarker
+                                markerLat: miniGlobe.markerLat
+                                markerLon: miniGlobe.markerLon
+
+                                StateLayer {
+                                    anchors.fill: parent
+                                    cornerRadius: width / 2
+                                    onClicked: root.globeMode ? root.globeMode = false : root.openGlobe()
+                                }
+                            }
+
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Clock"
+                                font.pixelSize: Theme.fontSizeLarge
+                                font.letterSpacing: 1
+                                color: Theme.surfaceText
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    visible: !root.omarchy
                     width: parent.width
                     height: 34
 
@@ -837,24 +1006,31 @@ PluginComponent {
                     }
                 }
 
-                // ---- the globe
+                // ---- the globe and the list share one stage. The popout window is
+                // sized from its content, so the stage height never animates (that
+                // resizes the window every frame): the panes crossfade, and the
+                // height changes once at each end.
 
-                // 0 = list, 1 = globe. Both panes follow it: one grows and fades in
-                // while the other shrinks and fades out.
+                // 0 = list, 1 = globe.
                 property real globeReveal: root.globeMode ? 1 : 0
                 Behavior on globeReveal {
-                    NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                 }
+
+                Item {
+                    id: stage
+                    width: parent.width
+                    height: (content.globeReveal !== (root.globeMode ? 1 : 0))
+                        ? Math.max(globeView.height, listArea.height)
+                        : (root.globeMode ? globeView.height : listArea.height)
 
                 EwGlobe {
                     id: globeView
                     visible: content.globeReveal > 0
+                    anchors.top: parent.top
                     width: parent.width
-                    height: implicitHeight * content.globeReveal
+                    height: implicitHeight
                     opacity: content.globeReveal
-                    clip: true
-                    scale: 0.94 + 0.06 * content.globeReveal
-                    transformOrigin: Item.Top
                     land: root.land
                     builtIn: root.builtIn
                     tracked: root.trackedForGlobe
@@ -877,8 +1053,9 @@ PluginComponent {
                 Flickable {
                     id: listArea
                     visible: content.globeReveal < 1
+                    anchors.top: parent.top
                     width: parent.width
-                    height: Math.min(cityColumn.implicitHeight, 460) * (1 - content.globeReveal)
+                    height: Math.min(cityColumn.implicitHeight, 460)
                     opacity: 1 - content.globeReveal
                     contentHeight: cityColumn.implicitHeight
                     clip: true
@@ -951,6 +1128,7 @@ PluginComponent {
                                 nowMs: root.effectiveMs
                                 moonPhase: root.moonPhase
                                 greetingLang: root.greetingLang
+                                omarchy: root.omarchy
                                 profiles: root.profiles
                                 profileStamp: root.profileStamp
                                 focused: root.focusRow === index
@@ -977,7 +1155,7 @@ PluginComponent {
                                 }
                                 onSetHereRequested: {
                                     root.startSearch("home")
-                                    searchField.forceActiveFocus()
+                                    content.openAdd()
                                 }
                                 onScrubStarted: function(f) { root.beginScrub(r, f) }
                                 onScrubMoved: function(f) { root.scrubTo(r, f) }
@@ -990,21 +1168,53 @@ PluginComponent {
                         }
                     }
                 }
+                }
 
                 // ---- search
 
+                Rectangle {
+                    visible: !content.fieldShown
+                    width: parent.width
+                    height: 40
+                    radius: Theme.cornerRadius / 2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.onSurfaceVariant, 0.6)
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: Theme.spacingM
+
+                        StyledText {
+                            text: "+"
+                            font.pixelSize: Theme.fontSizeMedium
+                            color: Theme.surfaceText
+                        }
+
+                        StyledText {
+                            text: "Add a city"
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.letterSpacing: 0.5
+                            color: Theme.surfaceText
+                        }
+                    }
+
+                    StateLayer {
+                        anchors.fill: parent
+                        cornerRadius: parent.radius
+                        onClicked: content.openAdd()
+                    }
+                }
+
                 DTextField {
                     id: searchField
+                    visible: content.fieldShown
                     width: parent.width
                     placeholderText: root.searchMode === "home" ? "Where are you?" : "Add a city"
                     leftIconName: root.searchMode === "home" ? "edit_location_alt" : "search"
                     showClearButton: true
                     onTextChanged: root.setQuery(text)
-                    Keys.onEscapePressed: {
-                        text = ""
-                        root.searchMode = "add"
-                        content.forceActiveFocus()
-                    }
+                    Keys.onEscapePressed: content.closeAdd()
                 }
 
                 Column {
@@ -1044,8 +1254,7 @@ PluginComponent {
                                 anchors.fill: parent
                                 onClicked: {
                                     root.pickResult(modelData)
-                                    searchField.text = ""
-                                    content.forceActiveFocus()
+                                    content.closeAdd()
                                 }
                             }
                         }

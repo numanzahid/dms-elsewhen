@@ -23,6 +23,8 @@ Rectangle {
     property bool animateShift: true
     property bool canRemove: false
     property bool canMoveUp: false
+    // Omarchy layout: temperature then icon, the date and the zone on a second line.
+    property bool omarchy: false
 
     signal removeRequested()
     signal moveUpRequested()
@@ -45,6 +47,9 @@ Rectangle {
     property string greetingLang: ""
     readonly property var greeting: !r.ready ? null
         : (greetingLang !== "" ? Greet.greetingIn(greetingLang, r.hour) : Greet.greeting(r.id, r.hour))
+
+    readonly property string weatherIcon: ({ sunny: "wb_sunny", partly: "partly_cloudy_day", cloudy: "cloud",
+                                             rain: "rainy", snow: "ac_unit" })[r.kind] || "cloud"
 
     function startEdit() {
         peopleField.text = Model.peopleText(people)
@@ -140,6 +145,7 @@ Rectangle {
                     }
 
                     StyledText {
+                        visible: !card.omarchy
                         text: {
                             if (card.r.isLocal) return "Here"
                             var bits = [card.r.relative, card.r.dayLabel, card.r.abbr]
@@ -237,10 +243,9 @@ Rectangle {
                 }
 
                 DIcon {
-                    visible: card.r.kind !== undefined && card.r.kind !== ""
+                    visible: !card.omarchy && card.r.kind !== undefined && card.r.kind !== ""
                     anchors.verticalCenter: parent.verticalCenter
-                    name: ({ sunny: "wb_sunny", partly: "partly_cloudy_day", cloudy: "cloud",
-                             rain: "rainy", snow: "ac_unit" })[card.r.kind] || "cloud"
+                    name: card.weatherIcon
                     size: Theme.iconSizeSmall
                     color: Theme.onSurfaceVariant
                 }
@@ -250,6 +255,14 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: card.r.temp || ""
                     font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.onSurfaceVariant
+                }
+
+                DIcon {
+                    visible: card.omarchy && card.r.kind !== undefined && card.r.kind !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: card.weatherIcon
+                    size: Theme.iconSizeSmall
                     color: Theme.onSurfaceVariant
                 }
 
@@ -332,10 +345,24 @@ Rectangle {
 
             readonly property bool greet: card.hovered && card.greeting !== null
 
+            // Omarchy layout: the zone and its offset sit at the right of this line.
+            StyledText {
+                id: zoneText
+                visible: card.omarchy
+                anchors.right: parent.right
+                text: card.r.isLocal ? (card.r.abbr || "")
+                    : [card.r.abbr, card.r.relative].filter(function(b) { return b }).join("  ")
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.onSurfaceVariant
+            }
+
             StyledText {
                 id: dateLine
                 anchors.left: parent.left
-                text: card.r.date || ""
+                width: parent.width - (card.omarchy ? zoneText.implicitWidth + Theme.spacingM : 0)
+                elide: Text.ElideRight
+                text: card.omarchy && card.r.dayLabel ? (card.r.date || "") + "  \u00b7  " + card.r.dayLabel
+                                                      : (card.r.date || "")
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.onSurfaceVariant
                 opacity: parent.greet ? 0 : 1
@@ -345,7 +372,7 @@ Rectangle {
 
             StyledText {
                 anchors.left: parent.left
-                width: parent.width
+                width: parent.width - (card.omarchy ? zoneText.implicitWidth + Theme.spacingM : 0)
                 text: card.greeting
                     ? card.greeting.text + (card.greeting.roman ? "  (" + card.greeting.roman + ")" : "")
                       + "  -  " + card.greeting.language

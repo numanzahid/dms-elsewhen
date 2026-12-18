@@ -2,7 +2,7 @@
     "id": "elsewhen",
     "name": "Elsewhen",
     "description": "World clock for DankBar: several cities at once, with daylight strips, weather, a spinnable globe and a who-is-there list",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Numan Zahid",
     "icon": "public",
     "type": "widget",

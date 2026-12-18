@@ -101,19 +101,27 @@ Item {
     }
 
     // Turn to a city by name and zone, selecting it.
-    function showCity(label, zone) {
+    function showCity(label, zone, instant) {
         for (var i = 0; i < allCities.length; i++) {
             if (allCities[i][0] === label && allCities[i][1] === zone) {
                 selectedKey = keyAt(i)
-                flyTo(allCities[i][2], allCities[i][3])
+                if (instant) {
+                    flight.stop()
+                    velocity = 0
+                    spin = allCities[i][3]
+                    viewLat = clamp(allCities[i][2], -flyLatLimit, flyLatLimit)
+                } else {
+                    flyTo(allCities[i][2], allCities[i][3])
+                }
                 return
             }
         }
     }
 
+    // Face your city. No flight: this runs while the popout is still opening.
     function showFirst() {
-        if (homeRow.length > 3) showCity(homeRow[0], homeRow[1])
-        else if (tracked.length > 0) showCity(tracked[0][0], tracked[0][1])
+        if (homeRow.length > 3) showCity(homeRow[0], homeRow[1], true)
+        else if (tracked.length > 0) showCity(tracked[0][0], tracked[0][1], true)
     }
 
     function pickAt(cx, cy) {

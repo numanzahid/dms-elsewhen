@@ -8,6 +8,28 @@ PluginSettings {
     pluginId: "elsewhen"
 
     SelectionSetting {
+        settingKey: "barStyle"
+        label: "Bar style"
+        description: "Omarchy style shows the day and time with a globe and weather icon, and an Omarchy-like popout. Cities style shows the times of your cities in the bar."
+        options: [
+            {label: "Omarchy (clock with icons)", value: "omarchy"},
+            {label: "Cities in the bar", value: "cities"}
+        ]
+        defaultValue: "omarchy"
+    }
+
+    SelectionSetting {
+        settingKey: "iconSide"
+        label: "Icons next to the clock"
+        description: "Omarchy style only: which side of the clock the globe and weather icons go"
+        options: [
+            {label: "Right of the clock", value: "right"},
+            {label: "Left of the clock", value: "left"}
+        ]
+        defaultValue: "right"
+    }
+
+    SelectionSetting {
         settingKey: "timeFormat"
         label: "Time format"
         description: "Follow the DMS clock setting, or force 12 or 24 hours"
@@ -22,7 +44,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "pillCities"
         label: "Cities in the bar"
-        description: "How many cities show next to the icon (the rest are in the popout)"
+        description: "Cities style only: how many cities show next to the icon (the rest are in the popout)"
         options: [
             {label: "None (icon only)", value: "0"},
             {label: "1", value: "1"},
